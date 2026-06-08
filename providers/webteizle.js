@@ -914,18 +914,24 @@ function processEmbed(embedData, dilAd, movieTitle) {
 //  ANA FONKSİYON
 // ═══════════════════════════════════════════════════════════
 function getStreams(tmdbId, mediaType, season, episode) {
+  console.log('[WebteIzle] Baslatiliyor: tmdbId=' + tmdbId + ' ' + mediaType + (season ? ' S'+season+'E'+episode : ''));
   return fetchTmdbInfo(tmdbId, mediaType)
     .then(function(info) {
       var movieName = info.titleTr || info.titleEn;
+      console.log('[WebteIzle] TMDB: ' + movieName);
       return findFilmPage(info.titleTr, info.titleEn, mediaType, season, episode)
         .then(function(result) {
+          console.log('[WebteIzle] Sayfa bulundu: ' + result.url);
           var filmId = parseFilmId(result.html);
+          console.log('[WebteIzle] filmId=' + filmId);
           if (!filmId) throw new Error('Film ID bulunamadi');
-          var diller  = parseDilList(result.html, result.url);
+          var diller = parseDilList(result.html, result.url);
+          console.log('[WebteIzle] Diller: ' + diller.map(function(d){return d.ad;}).join(', '));
           var streams = [];
           return Promise.all(diller.map(function(d) {
             return fetchAlternatifler(filmId, d.dil, season, episode)
               .then(function(list) {
+                console.log('[WebteIzle] ' + d.ad + ' embed sayisi: ' + list.length);
                 return Promise.all(list.map(function(e) {
                   return processEmbed(e, d.ad, movieName);
                 }));
@@ -933,7 +939,10 @@ function getStreams(tmdbId, mediaType, season, episode) {
               .then(function(results) {
                 results.forEach(function(s) { if (s) streams.push(s); });
               });
-          })).then(function() { return streams; });
+          })).then(function() {
+            console.log('[WebteIzle] Toplam stream: ' + streams.length);
+            return streams;
+          });
         });
     })
     .catch(function(e) {

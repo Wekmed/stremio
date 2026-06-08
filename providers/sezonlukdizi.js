@@ -196,22 +196,40 @@ function processVeri(veri, dilTag, aspData) {
 function getStreams(tmdbId, mediaType, season, episode) {
   if (mediaType !== 'tv') return Promise.resolve([]);
 
+  console.log('[SezonlukDizi] Baslatiliyor: tmdbId=' + tmdbId + ' S' + season + 'E' + episode);
+
   return Promise.all([fetchTmdbInfo(tmdbId), fetchSessionCookie(), fetchAspData()])
     .then(function(init) {
       var info = init[0], cookie = init[1], aspData = init[2];
+      console.log('[SezonlukDizi] TMDB: ' + info.title + ' | aspData: alt=' + aspData.alternatif + ' embed=' + aspData.embed);
+      console.log('[SezonlukDizi] Slug aday: ' + titleToSlug(info.titleEn) + ', ' + titleToSlug(info.titleTr));
+
       return findShowSlug(titleToSlug(info.titleEn),titleToSlug(info.titleTr),info.altTitles,season,episode).then(function(slug) {
-        if (!slug) throw new Error('Dizi bulunamadı');
+        if (!slug) {
+          console.log('[SezonlukDizi] Slug bulunamadi');
+          throw new Error('Dizi bulunamadi');
+        }
         var epUrl = BASE_URL + '/' + slug + '/' + season + '-sezon-' + episode + '-bolum.html';
+        console.log('[SezonlukDizi] Episode URL: ' + epUrl);
+
         return fetchBid(epUrl, cookie).then(function(bd) {
+            console.log('[SezonlukDizi] bid=' + bd.bid);
+            if (!bd.bid) {
+              console.log('[SezonlukDizi] bid alinamadi, sayfa yapisi degisti olabilir');
+              return [];
+            }
             return Promise.all([
                 fetchAlternatifler(bd.bid, '0', aspData, bd.cookies, epUrl),
                 fetchAlternatifler(bd.bid, '1', aspData, bd.cookies, epUrl)
             ]).then(function(lists) {
+                console.log('[SezonlukDizi] Dublaj: ' + lists[0].length + ' embed, Altyazi: ' + lists[1].length + ' embed');
                 var prom = [];
                 lists[0].forEach(function(v) { prom.push(processVeri(v, '🇹🇷 TR Dublaj', aspData)); });
-                lists[1].forEach(function(v) { prom.push(processVeri(v, '🌐 TR Altyazı', aspData)); });
+                lists[1].forEach(function(v) { prom.push(processVeri(v, '🌐 TR Altyazi', aspData)); });
                 return Promise.all(prom).then(function(results) {
-                    return results.filter(Boolean).map(function(s) {
+                    var filtered = results.filter(Boolean);
+                    console.log('[SezonlukDizi] ' + filtered.length + ' stream bulundu');
+                    return filtered.map(function(s) {
                         return {
                             name: info.title,
                             title: '⌜ SEZONLUKDIZI ⌟ | ' + s.provider + ' | ' + s.dil,
@@ -225,7 +243,10 @@ function getStreams(tmdbId, mediaType, season, episode) {
             });
         });
       });
-    }).catch(function() { return []; });
+    }).catch(function(e) {
+      console.log('[SezonlukDizi] HATA: ' + (e.message || e));
+      return [];
+    });
 }
 
 module.exports = { getStreams: getStreams };

@@ -62,6 +62,8 @@ function getHtml(url, extra) {
 function getHtmlFull(url, extra) {
   var baseHeaders = Object.assign({}, HEADERS, extra || {});
   var NEEDLE = '__embeds_b64';
+  var NEEDLE2 = '__embeds';
+  var NEEDLE3 = 'sibnet.ru';
 
   // Site artık shell döndürüyor — gerçek içerik ?ajax=page ile geliyor
   var pageUrl = url.indexOf('?') === -1 ? url + '?ajax=page' : url + '&ajax=page';
@@ -86,9 +88,13 @@ function getHtmlFull(url, extra) {
             }
 
             // Needle bulundu mu?
-            if (accumulated.indexOf(NEEDLE) !== -1) {
-              // __embeds_b64ün bulunduğu satırın sonuna kadar oku
-              var nlIdx = accumulated.indexOf(String.fromCharCode(10), accumulated.indexOf(NEEDLE));
+            var foundNeedle = accumulated.indexOf(NEEDLE) !== -1 ||
+                              accumulated.indexOf(NEEDLE2) !== -1 ||
+                              accumulated.indexOf(NEEDLE3) !== -1;
+            if (foundNeedle) {
+              var refNeedle = accumulated.indexOf(NEEDLE) !== -1 ? NEEDLE :
+                              accumulated.indexOf(NEEDLE2) !== -1 ? NEEDLE2 : NEEDLE3;
+              var nlIdx = accumulated.indexOf(String.fromCharCode(10), accumulated.indexOf(refNeedle));
               if (nlIdx !== -1 || done) {
                 reader.cancel().catch(function(){});
                 log('Stream erken kesildi — embed satırı bulundu (' +
@@ -417,19 +423,35 @@ function parseEmbeds(html) {
     } catch(e) {}
   }
 
-  // C: Script içinden embed URLleri
+  // C: Script icinden embed URLleri
   var urls = [], seen = {};
+  var EMBED_RE = /(["'])((?:https?:)?\/\/(?:video\.sibnet\.ru\/shell\.php[^"'\s<>]+|my\.mail\.ru\/video\/embed\/[^"'\s<>]+|www\.mp4upload\.com\/embed-[^"'\s<>]+|vidmoly\.(?:to|net)\/(?:e|embed-)[^"'\s<>]+|ok\.ru\/videoembed\/[^"'\s<>]+|vk\.com\/video_ext[^"'\s<>]+))/gi;
   var scriptRe = /<script[^>]*>([\s\S]*?)<\/script>/gi;
-  var sm;
+  var sm, um;
   while ((sm = scriptRe.exec(html)) !== null) {
-    var urlRe = /["']((?:https?:)?\/\/(?:video\.sibnet\.ru\/shell\.php[^"'\s<>]+|my\.mail\.ru\/video\/embed\/[^"'\s<>]+|www\.mp4upload\.com\/embed-[^"'\s<>]+|vidmoly\.to\/e\/[^"'\s<>]+|ok\.ru\/videoembed\/[^"'\s<>]+|vk\.com\/video_ext[^"'\s<>]+))/gi;
-    var um;
-    while ((um = urlRe.exec(sm[1])) !== null) {
-      var u = um[1];
+    EMBED_RE.lastIndex = 0;
+    while ((um = EMBED_RE.exec(sm[1])) !== null) {
+      var u = um[2];
       if (!seen[u]) { seen[u] = true; urls.push(u); }
     }
   }
-  if (urls.length) log('Script parse: ' + urls.length + ' embed');
+  if (urls.length) { log('Script parse: ' + urls.length + ' embed'); return urls; }
+
+  // D: Tum HTML — data-src, data-video, iframe src
+  var fullRe = /(?:data-src|data-video|data-url|src)=["']((?:https?:)?\/\/(?:video\.sibnet\.ru\/shell\.php[^"'\s<>]+|my\.mail\.ru\/video\/embed\/[^"'\s<>]+|www\.mp4upload\.com\/embed-[^"'\s<>]+|vidmoly\.(?:to|net)\/(?:e|embed-)[^"'\s<>]+|ok\.ru\/videoembed\/[^"'\s<>]+|vk\.com\/video_ext[^"'\s<>]+))["']/gi;
+  while ((um = fullRe.exec(html)) !== null) {
+    var u2 = um[1];
+    if (!seen[u2]) { seen[u2] = true; urls.push(u2); }
+  }
+  if (urls.length) { log('Full HTML parse: ' + urls.length + ' embed'); return urls; }
+
+  // E: Herhangi sibnet/vidmoly URL — tirnak olmadan da dene
+  var looseRe = /((?:https?:)?\/\/video\.sibnet\.ru\/shell\.php[^\s"'<>]+)/gi;
+  while ((um = looseRe.exec(html)) !== null) {
+    var u3 = um[1];
+    if (!seen[u3]) { seen[u3] = true; urls.push(u3); }
+  }
+  if (urls.length) log('Loose parse: ' + urls.length + ' embed');
   return urls;
 }
 
