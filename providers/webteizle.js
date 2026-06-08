@@ -532,16 +532,32 @@ function searchFallback(titleTr, titleEn, mediaType, season, episode) {
     }),
     body: 'q=' + encodeURIComponent(titleTr || titleEn)
   })
-  .then(function(r) { return r.json(); })
-  .then(function(data) {
-    var filmler = (data.results && data.results.filmler && data.results.filmler.results) || [];
-    var diziler = (data.results && data.results.diziler && data.results.diziler.results) || [];
-    var items = (mediaType === 'tv') ? diziler.concat(filmler) : filmler.concat(diziler);
-    if (!items.length) throw new Error('Icerik bulunamadi');
-    var pageUrl = items[0].url.startsWith('http') ? items[0].url : BASE_URL + items[0].url;
-    if (mediaType === 'tv' && season && episode) {
-      pageUrl = pageUrl.replace(/\/?$/, '') + '/' + season + '-sezon-' + episode + '-bolum';
+  .then(function(r) { return r.text(); })
+  .then(function(text) {
+    // Once JSON parse dene
+    try {
+      var data = JSON.parse(text);
+      var filmler = (data.results && data.results.filmler && data.results.filmler.results) || [];
+      var diziler = (data.results && data.results.diziler && data.results.diziler.results) || [];
+      var items = (mediaType === 'tv') ? diziler.concat(filmler) : filmler.concat(diziler);
+      if (!items.length) throw new Error('Bos');
+      var pageUrl = items[0].url.startsWith('http') ? items[0].url : BASE_URL + items[0].url;
+      if (mediaType === 'tv' && season && episode)
+        pageUrl = pageUrl.replace(/\/?$/, '') + '/' + season + '-sezon-' + episode + '-bolum';
+      return fetch(pageUrl, { headers: HEADERS })
+        .then(function(r) { return r.text().then(function(html) { return { url: pageUrl, html: html }; }); });
+    } catch(e) {}
+    // JSON degilse HTML'den link cikart
+    var links = [];
+    var re = /href="([^"]*\/izle\/[^"]+)"/g, m;
+    while ((m = re.exec(text)) !== null) {
+      var u = m[1].startsWith('http') ? m[1] : BASE_URL + m[1];
+      if (links.indexOf(u) === -1) links.push(u);
     }
+    if (!links.length) throw new Error('Arama sonucu bulunamadi');
+    var pageUrl = links[0];
+    if (mediaType === 'tv' && season && episode)
+      pageUrl = pageUrl.replace(/\/?$/, '') + '/' + season + '-sezon-' + episode + '-bolum';
     return fetch(pageUrl, { headers: HEADERS })
       .then(function(r) { return r.text().then(function(html) { return { url: pageUrl, html: html }; }); });
   });
