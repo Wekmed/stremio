@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: wekmed-turkish
+    env: node
+    buildCommand: npm install
+    startCommand: node index.js
+    plan: free
+    envVars:
+      - key: PORT
+        value: 10000
+    healthCheckPath: /manifest.json
