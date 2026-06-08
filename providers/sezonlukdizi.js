@@ -122,18 +122,28 @@ function fetchAlternatifler(bid, dil, aspData, cookies, referer) {
     'Referer': referer || BASE_URL + '/'
   });
   if (cookies) hdrs['Cookie'] = cookies;
-  return fetch(BASE_URL + '/ajax/dataAlternatif' + aspData.alternatif + '.asp', {
+  var endpoint = BASE_URL + '/ajax/dataAlternatif' + aspData.alternatif + '.asp';
+  var body = 'bid=' + encodeURIComponent(bid) + '&dil=' + dil;
+  console.log('[SezonlukDizi] fetchAlternatifler endpoint=' + endpoint + ' body=' + body);
+  return fetch(endpoint, {
     method: 'POST',
     headers: hdrs,
-    body: 'bid=' + encodeURIComponent(bid) + '&dil=' + dil
+    body: body
   })
-  .then(function(r) { return r.text(); })
+  .then(function(r) {
+    console.log('[SezonlukDizi] fetchAlternatifler HTTP=' + r.status);
+    return r.text();
+  })
   .then(function(text) {
+    console.log('[SezonlukDizi] fetchAlternatifler yanit=' + text.slice(0, 200));
     try {
       var j = JSON.parse(text);
       return (j.status === 'success' && Array.isArray(j.data)) ? j.data : (Array.isArray(j) ? j : []);
     } catch(e) { return []; }
-  }).catch(function() { return []; });
+  }).catch(function(e) {
+    console.log('[SezonlukDizi] fetchAlternatifler hata=' + e.message);
+    return [];
+  });
 }
 
 function fetchEmbedIframe(embedId, aspData) {

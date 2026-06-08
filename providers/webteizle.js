@@ -532,8 +532,12 @@ function searchFallback(titleTr, titleEn, mediaType, season, episode) {
     }),
     body: 'q=' + encodeURIComponent(titleTr || titleEn)
   })
-  .then(function(r) { return r.text(); })
+  .then(function(r) {
+    console.log('[WebteIzle] searchFallback HTTP=' + r.status);
+    return r.text();
+  })
   .then(function(text) {
+    console.log('[WebteIzle] searchFallback yanit ilk 300 karakter: ' + text.slice(0, 300));
     // Once JSON parse dene
     try {
       var data = JSON.parse(text);
